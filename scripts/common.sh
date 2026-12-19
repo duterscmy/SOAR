@@ -45,7 +45,7 @@ model_args() {   # <model> -> lm-eval --model and the pretrained path
 task_args() {    # <model> <benchmark> -> task and number of few-shot examples
   case "$1/$2" in
     */humaneval)          echo "--tasks humaneval --num_fewshot 0" ;;
-    llada_instruct/mbpp)  echo "--tasks mbpp --num_fewshot 0" ;;
+    llada_instruct/mbpp|llada_block/mbpp) echo "--tasks mbpp --num_fewshot 0" ;;
     */mbpp)               echo "--tasks mbpp --num_fewshot 3" ;;
     llada_instruct/gsm8k|llada_block/gsm8k) echo "--tasks gsm8k_cot_zeroshot --num_fewshot 0" ;;
     llada_block/math500)  echo "--tasks minerva_math500 --num_fewshot 0 --include_path tasks" ;;
