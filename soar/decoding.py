@@ -32,18 +32,13 @@ class ModelSpec:
     shift_logits: bool        # Dream predicts position i from output i-1
     top_p: Optional[float]    # nucleus filter applied before the softmax
     batch_beam: bool          # evaluate the SOAR beam in one forward pass
-    sum_score: bool           # rank by summed token confidence (else by average confidence)
 
 
-# LLaDA keeps the beam rules of the original SOAR code: candidates are ranked by
-# the summed confidence of their tokens, and the beam shrinks to 1 as soon as any
-# candidate was decoded in parallel. Dream follows Sec. 3.3 of the paper: average
-# confidence, and the beam shrinks if the best candidate was decoded in parallel.
 SPECS = {
     "llada": ModelSpec(mask_id=126336, threshold=0.95, shift_logits=False, top_p=None,
-                       batch_beam=True, sum_score=True),
+                       batch_beam=True),
     "dream": ModelSpec(mask_id=151666, threshold=0.90, shift_logits=True, top_p=0.95,
-                       batch_beam=False, sum_score=False),
+                       batch_beam=False),
 }
 # Thresholds for the other unmask metrics (Table 2).
 METRIC_THRESHOLDS = {"margin": 0.9, "neg_entropy": -0.1}
@@ -59,14 +54,14 @@ class DecodeResult:
 @dataclass
 class Candidate:
     seq: torch.Tensor         # (1, L)
-    token_sum: float = 0.0    # summed confidence of the committed tokens
-    step_sum: float = 0.0     # sum over steps of the step's average confidence (Eq. 6, 7)
+    total: float = 0.0        # sum over steps of the step's average confidence (Eq. 6, 7)
     steps: int = 0            # decoding steps taken
     parallel: bool = False    # produced by parallel decoding in this step
 
-    def score(self, use_sum):
-        # The average is over steps, so that a finished sequence stays comparable.
-        return self.token_sum if use_sum else self.step_sum / max(self.steps, 1)
+    @property
+    def score(self):
+        """Average over steps, so that a finished sequence stays comparable."""
+        return self.total / max(self.steps, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -165,16 +160,14 @@ def _commit(cand, positions, tokens, confs, parallel=False):
     seq = cand.seq.clone()
     seq[0, positions] = tokens
     confs = confs.tolist()
-    return Candidate(seq, sum(confs, cand.token_sum), cand.step_sum + sum(confs) / len(confs),
-                     cand.steps + 1, parallel)
+    return Candidate(seq, cand.total + sum(confs) / len(confs), cand.steps + 1, parallel)
 
 
 def _parallel_step(cand, positions, conf, token, threshold):
     """Commit all confident positions together (Eq. 12); None if there are none."""
-    confident = (conf > threshold).nonzero().squeeze(1)
-    if len(confident) == 0:
+    confident = conf > threshold
+    if not confident.any():
         return None
-    confident = confident[conf[confident].argsort(descending=True)]
     return _commit(cand, positions[confident], token[confident], conf[confident], parallel=True)
 
 
@@ -221,7 +214,7 @@ def _beam_decode(predictor, seq, prompt_len, block_length, beam_size, tokens_per
         for cand, logits in zip(beam, all_logits):
             masked = (cand.seq[0] == spec.mask_id).nonzero().squeeze(1)
             if len(masked) == 0:
-                candidates.append(Candidate(cand.seq, cand.token_sum, cand.step_sum, cand.steps))
+                candidates.append(Candidate(cand.seq, cand.total, cand.steps))
                 continue
             # Only the first unfinished block is decoded.
             block = (int(masked[0]) - prompt_len) // block_length
@@ -235,11 +228,10 @@ def _beam_decode(predictor, seq, prompt_len, block_length, beam_size, tokens_per
                 candidates += _search_step(cand, positions, conf, token, beam_size, tokens_per_step,
                                            rank_in_sequence=not switch and not spec.shift_logits)
 
-        candidates.sort(key=lambda c: c.score(spec.sum_score), reverse=True)
-        # After parallel decoding keep only the best path, otherwise up to beam_size
-        # paths (Eq. 13). See SPECS for which candidates count.
-        confident = any(c.parallel for c in candidates) if spec.sum_score else candidates[0].parallel
-        beam = _dedup(candidates)[:1 if confident else beam_size]
+        candidates = _dedup(sorted(candidates, key=lambda c: c.score, reverse=True))
+        # Best candidate from parallel decoding: keep only that path. From the
+        # search: keep up to beam_size paths (Eq. 13).
+        beam = candidates[:1 if candidates[0].parallel else beam_size]
         if trace is not None:
             trace.append({"step": steps, "mode": "parallel" if beam[0].parallel else "search",
                           "masked": int((beam[0].seq == spec.mask_id).sum()), "beam": len(beam)})
