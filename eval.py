@@ -9,7 +9,7 @@
     method          greedy | adaptive_parallel | pbs | pbs_parallel | soar
     gen_length      number of generated tokens
     block_length    block-wise decoding (default: gen_length, i.e. one block)
-    threshold, beam_size, metric, max_parallel_tokens    see soar.generate
+    threshold, beam_size, metric    see soar.generate
     chat            apply the chat template (default: only for *Instruct* models)
     ignore_until    keep the text after the task's stop strings (default: false)
 
@@ -38,7 +38,7 @@ class DiffusionLM(LM):
     default_dtype = "bfloat16"
 
     def __init__(self, pretrained, method="soar", gen_length=256, block_length=None, threshold=None,
-                 beam_size=2, metric="prob", max_parallel_tokens=5, chat=None, ignore_until=False,
+                 beam_size=2, metric="prob", chat=None, ignore_until=False,
                  dtype=None, device=None, batch_size=1, max_batch_size=None):
         super().__init__()
         if int(batch_size) != 1:
@@ -67,7 +67,6 @@ class DiffusionLM(LM):
             threshold=None if threshold is None else float(threshold),
             beam_size=int(beam_size),
             metric=metric,
-            max_parallel_tokens=int(max_parallel_tokens),
         )
         if self.rank == 0:
             print(f"[soar] model={pretrained} chat={self.chat} {self.decode_args}")

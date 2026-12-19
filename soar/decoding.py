@@ -32,14 +32,13 @@ class ModelSpec:
     shift_logits: bool        # Dream predicts position i from output i-1
     top_p: Optional[float]    # nucleus filter applied before the softmax
     batch_beam: bool          # evaluate the SOAR beam in one forward pass
-    collapse_min: int         # tokens a parallel step must commit to shrink the beam to 1
 
 
 SPECS = {
     "llada": ModelSpec(mask_id=126336, threshold=0.95, shift_logits=False, top_p=None,
-                       batch_beam=True, collapse_min=1),
+                       batch_beam=True),
     "dream": ModelSpec(mask_id=151666, threshold=0.90, shift_logits=True, top_p=0.95,
-                       batch_beam=False, collapse_min=2),
+                       batch_beam=False),
 }
 # Thresholds for the other unmask metrics (Table 2).
 METRIC_THRESHOLDS = {"margin": 0.9, "neg_entropy": -0.1}
@@ -55,14 +54,14 @@ class DecodeResult:
 @dataclass
 class Candidate:
     seq: torch.Tensor         # (1, L)
-    total: float = 0.0        # summed confidence of the committed tokens
-    count: int = 0            # number of committed tokens
+    total: float = 0.0        # sum over steps of the step's average confidence (Eq. 6, 7)
+    steps: int = 0            # decoding steps taken
     parallel: bool = False    # produced by parallel decoding in this step
 
     @property
-    def mean(self):
-        """Average confidence, the score that ranks the beam."""
-        return self.total / max(self.count, 1)
+    def score(self):
+        """Average over steps, so that a finished sequence stays comparable."""
+        return self.total / max(self.steps, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -160,20 +159,16 @@ def _greedy_block(predictor, seq, start, end, steps, dream_schedule):
 def _commit(cand, positions, tokens, confs, parallel=False):
     seq = cand.seq.clone()
     seq[0, positions] = tokens
-    total = cand.total
-    for conf in confs.tolist():
-        total += conf
-    return Candidate(seq, total, cand.count + len(positions), parallel)
+    confs = confs.tolist()
+    return Candidate(seq, cand.total + sum(confs) / len(confs), cand.steps + 1, parallel)
 
 
-def _parallel_step(cand, positions, conf, token, threshold, max_tokens):
-    """Commit the confident positions together; None if there are none."""
-    confident = (conf > threshold).nonzero().squeeze(1)
-    if len(confident) == 0:
+def _parallel_step(cand, positions, conf, token, threshold):
+    """Commit all confident positions together (Eq. 12); None if there are none."""
+    confident = conf > threshold
+    if not confident.any():
         return None
-    values, order = conf[confident].topk(min(len(confident), max_tokens))
-    chosen = confident[order]
-    return _commit(cand, positions[chosen], token[chosen], values, parallel=True)
+    return _commit(cand, positions[confident], token[confident], conf[confident], parallel=True)
 
 
 def _search_step(cand, positions, conf, token, beam_size, tokens_per_step, rank_in_sequence):
@@ -206,7 +201,7 @@ def _dedup(candidates):
 
 
 def _beam_decode(predictor, seq, prompt_len, block_length, beam_size, tokens_per_step,
-                 threshold, max_parallel_tokens, trace):
+                 threshold, trace):
     """``threshold=None`` disables parallel decoding, which gives plain PBS."""
     spec = predictor.spec
     switch = threshold is not None
@@ -219,35 +214,27 @@ def _beam_decode(predictor, seq, prompt_len, block_length, beam_size, tokens_per
         for cand, logits in zip(beam, all_logits):
             masked = (cand.seq[0] == spec.mask_id).nonzero().squeeze(1)
             if len(masked) == 0:
-                candidates.append(cand)
+                candidates.append(Candidate(cand.seq, cand.total, cand.steps))
                 continue
             # Only the first unfinished block is decoded.
             block = (int(masked[0]) - prompt_len) // block_length
             positions = masked[masked < prompt_len + (block + 1) * block_length]
             conf, token = predictor.confidence(logits[positions])
 
-            parallel = _parallel_step(cand, positions, conf, token, threshold, max_parallel_tokens) if switch else None
+            parallel = _parallel_step(cand, positions, conf, token, threshold) if switch else None
             if parallel is not None:
                 candidates.append(parallel)
             else:
                 candidates += _search_step(cand, positions, conf, token, beam_size, tokens_per_step,
                                            rank_in_sequence=not switch and not spec.shift_logits)
 
-        any_parallel = any(c.parallel for c in candidates)
-        candidates = _dedup(sorted(candidates, key=lambda c: c.mean, reverse=True))
-        width = beam_size
-        if any_parallel:
-            # Confident step: keep only the best path. Otherwise keep searching.
-            committed = candidates[0].count - beam[0].count
-            if committed >= spec.collapse_min:
-                width = 1
-        previous, beam = beam, candidates[:width]
+        candidates = _dedup(sorted(candidates, key=lambda c: c.score, reverse=True))
+        # Best candidate from parallel decoding: keep only that path. From the
+        # search: keep up to beam_size paths (Eq. 13).
+        beam = candidates[:1 if candidates[0].parallel else beam_size]
         if trace is not None:
-            best = beam[0]
-            trace.append({"step": steps, "mode": "parallel" if best.parallel else "search",
-                          "committed": best.count - previous[0].count, "beam": len(beam)})
-        for cand in beam:
-            cand.parallel = False
+            trace.append({"step": steps, "mode": "parallel" if beam[0].parallel else "search",
+                          "masked": int((beam[0].seq == spec.mask_id).sum()), "beam": len(beam)})
     return beam[0].seq, steps
 
 
@@ -264,7 +251,7 @@ def model_family(model) -> str:
 
 @torch.no_grad()
 def generate(model, input_ids, method="soar", gen_length=256, block_length=None, steps=None,
-             threshold=None, beam_size=2, metric="prob", max_parallel_tokens=5, trace=None) -> DecodeResult:
+             threshold=None, beam_size=2, metric="prob", trace=None) -> DecodeResult:
     """Decode ``gen_length`` tokens after ``input_ids`` (shape (1, L)).
 
     Args:
@@ -276,7 +263,6 @@ def generate(model, input_ids, method="soar", gen_length=256, block_length=None,
             ``margin`` / ``neg_entropy`` metrics.
         beam_size: maximum beam size K of ``soar``, ``pbs`` and ``pbs_parallel``.
         metric: confidence of a prediction: ``prob``, ``margin`` or ``neg_entropy``.
-        max_parallel_tokens: most tokens committed by one parallel step.
         trace: optional list; SOAR/PBS append one dict per step to it.
     """
     if method not in METHODS:
@@ -311,7 +297,6 @@ def generate(model, input_ids, method="soar", gen_length=256, block_length=None,
         beam_size=1 if method == "adaptive_parallel" else beam_size,
         tokens_per_step=2 if method == "pbs_parallel" else 1,
         threshold=threshold if method in ("soar", "adaptive_parallel") else None,
-        max_parallel_tokens=max_parallel_tokens,
         trace=trace,
     )
     return DecodeResult(seq, steps, predictor.nfe)

@@ -18,7 +18,7 @@ from soar import generate
 
 
 def generate_soar(model, prompt, gen_length=256, block_length=None, threshold=0.95, beam_size=2,
-                  max_parallel_tokens=5, return_nfe=False):
+                  return_nfe=False):
     """Generate with SOAR on LLaDA.
 
     Args:
@@ -27,10 +27,9 @@ def generate_soar(model, prompt, gen_length=256, block_length=None, threshold=0.
         gen_length: number of tokens to generate.
         block_length: decode in blocks, left to right; must divide ``gen_length``.
             Default: a single block (LLaDA-Base in the paper). Use 32 for LLaDA-Instruct.
-        threshold: tau. Tokens above it are committed in parallel; if there are
+        threshold: tau. All tokens above it are committed in parallel; if there are
             none, SOAR searches over positions.
         beam_size: maximum beam size K of the search. 1 disables the search.
-        max_parallel_tokens: most tokens committed in one parallel step.
         return_nfe: also return the number of model evaluations.
 
     There is no ``steps`` argument: SOAR decides how many steps it needs.
@@ -39,7 +38,7 @@ def generate_soar(model, prompt, gen_length=256, block_length=None, threshold=0.
         Token ids of shape (1, L + gen_length), or ``(ids, nfe)``.
     """
     result = generate(model, prompt, method="soar", gen_length=gen_length, block_length=block_length,
-                      threshold=threshold, beam_size=beam_size, max_parallel_tokens=max_parallel_tokens)
+                      threshold=threshold, beam_size=beam_size)
     return (result.sequences, result.nfe) if return_nfe else result.sequences
 
 
