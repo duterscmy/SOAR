@@ -63,9 +63,10 @@ run_eval() {
   read -r model_name pretrained <<< "$(model_args "${model}")"
   tasks="$(task_args "${model}" "${bench}")"
   local args="${pretrained},gen_length=${length},${decoding}"
-  # Dream HumanEval completions are scored after extracting the function.
+  # Scored after extracting the function, see tools/rescore_code.py.
   local rescore=0
   if [[ "${model}/${bench}" == dream/humaneval ]]; then args+=",ignore_until=true"; rescore=1; fi
+  if [[ "${model}/${bench}" == llada_block/mbpp ]]; then rescore=1; fi
 
   # shellcheck disable=SC2206  # LAUNCHER and tasks are split on purpose
   local cmd=(${LAUNCHER} eval.py --model "${model_name}" ${tasks} --model_args "${args}"
@@ -78,7 +79,7 @@ run_eval() {
   echo "[run]  ${run_dir}"
   # A failed run is reported and skipped so that a long batch keeps going.
   if "${cmd[@]}" > "${run_dir}/run.log" 2>&1 &&
-     { [[ "${rescore}" == 0 ]] || "${PYTHON}" tools/rescore_humaneval.py "${run_dir}" >> "${run_dir}/run.log" 2>&1; }; then
+     { [[ "${rescore}" == 0 ]] || "${PYTHON}" tools/rescore_code.py "${run_dir}" >> "${run_dir}/run.log" 2>&1; }; then
     touch "${run_dir}/done"
   else
     echo "[fail] see ${run_dir}/run.log" >&2; FAILED=1

@@ -3,7 +3,8 @@
 
 Reads <experiment>/<model>/<benchmark>_<length>/<run>/ as written by scripts/.
 
-* Acc: pass@1 for HumanEval and MBPP, exact match for GSM8K,
+* Acc: pass@1 for HumanEval and MBPP (after code extraction if
+  tools/rescore_code.py was run), exact match for GSM8K,
   math_verify for MATH500 (x100).
 * SpeedUp: decoding time of ``greedy`` / decoding time of the run, as in the
   paper. It is only meaningful when all runs use the same, otherwise idle GPU.

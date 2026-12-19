@@ -28,7 +28,27 @@ University of Surrey · Qualcomm AI Research · ELLIS Institute Tübingen · Max
 
 <p align="center"><img src="figures/method.gif" alt="Illustration of SOAR" width="100%"></p>
 
-## Main Results
+## Updated results: block diffusion, zero-shot
+
+Since the paper was published, we have found block diffusion to be the more lasting configuration, and it needs no few-shot examples. We have therefore updated our results for this setting: LLaDA-8B-Instruct, 256 tokens in blocks of 32, zero-shot, τ = 0.95, K = 2.
+
+| Method | | GSM8K | MATH500 | HumanEval | MBPP | Avg. |
+|---|---|---:|---:|---:|---:|---:|
+| Standard (one token per step) | Acc. | 72.4 | 32.6 | 39.6 | 40.4 | 46.3 |
+| | SpeedUp | ×1.00 | ×1.00 | ×1.00 | ×1.00 | ×1.00 |
+| APD (parallel only) | Acc. | 72.8 | 33.0 | 39.6 | **40.6** | 46.5 |
+| | SpeedUp | ×2.65 | ×1.98 | ×2.03 | ×3.07 | ×2.43 |
+| **SOAR** | Acc. | **74.5** | **34.8** | 39.6 | 39.8 | **47.2** |
+| | SpeedUp | ×2.76 | ×2.06 | ×2.04 | ×3.02 | ×2.47 |
+
+SOAR is the most accurate on average, at the same speed as APD. The gain comes from GSM8K and MATH500; HumanEval is a tie, and on MBPP SOAR is slightly behind.
+
+- Accuracy is pass@1 for HumanEval and MBPP, `math_verify` for MATH500, and the last number in the answer for GSM8K. SpeedUp is measured decoding time relative to standard decoding, on one GH200 GPU.
+- Without few-shot examples the model often wraps MBPP answers in Markdown, so MBPP is scored after extracting the function (`tools/rescore_code.py`), in the same way for every method. The raw lm-eval scores are 6.6, 6.6 and 7.2.
+
+Reproduce with `bash scripts/6_block_diffusion.sh`.
+
+## Results in the paper
 
 <p align="center"><img src="figures/table1.png" alt="Table 1: accuracy and speedup on LLaDA-8B-Base and Dream-7B-Base" width="85%"></p>
 
@@ -113,7 +133,7 @@ One script per experiment. Each skips finished runs and ends by printing a table
 | `scripts/3_beam_size.sh` | Figure 5: beam size |
 | `scripts/4_unmask_metric.sh` | Table 2: margin and negative entropy |
 | `scripts/5_llada_instruct.sh` | LLaDA-8B-Instruct with chat prompts, block length 32 (not in the paper) |
-| `scripts/6_block_diffusion.sh` | Block diffusion on LLaDA-8B-Instruct: 256 tokens, block length 32; GSM8K, MATH500, HumanEval (not in the paper; same setting as [TC-APD](https://github.com/duterscmy/TC-APD)) |
+| `scripts/6_block_diffusion.sh` | **Updated results** above: block diffusion on LLaDA-8B-Instruct |
 | `scripts/run_all.sh` | all of the above |
 
 ```bash
@@ -134,7 +154,7 @@ soar/decoding.py     all decoding methods, for both models
 eval.py              lm-evaluation-harness entry point
 scripts/             one script per experiment
 tasks/               MATH500 task definition
-tools/               result tables, HumanEval post-processing for Dream
+tools/               result tables, code extraction for HumanEval (Dream) and MBPP (zero-shot)
 ```
 
 ## Citation
