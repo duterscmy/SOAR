@@ -32,16 +32,14 @@ class ModelSpec:
     shift_logits: bool        # Dream predicts position i from output i-1
     top_p: Optional[float]    # nucleus filter applied before the softmax
     batch_beam: bool          # evaluate the SOAR beam in one forward pass
-    mean_score: bool          # rank SOAR candidates by mean (else summed) confidence
     collapse_min: int         # tokens a parallel step must commit to shrink the beam to 1
 
 
-# These are the settings of the original experiment code of each model.
 SPECS = {
     "llada": ModelSpec(mask_id=126336, threshold=0.95, shift_logits=False, top_p=None,
-                       batch_beam=True, mean_score=False, collapse_min=1),
+                       batch_beam=True, collapse_min=1),
     "dream": ModelSpec(mask_id=151666, threshold=0.90, shift_logits=True, top_p=0.95,
-                       batch_beam=False, mean_score=True, collapse_min=2),
+                       batch_beam=False, collapse_min=2),
 }
 # Thresholds for the other unmask metrics (Table 2).
 METRIC_THRESHOLDS = {"margin": 0.9, "neg_entropy": -0.1}
@@ -60,6 +58,11 @@ class Candidate:
     total: float = 0.0        # summed confidence of the committed tokens
     count: int = 0            # number of committed tokens
     parallel: bool = False    # produced by parallel decoding in this step
+
+    @property
+    def mean(self):
+        """Average confidence, the score that ranks the beam."""
+        return self.total / max(self.count, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +210,6 @@ def _beam_decode(predictor, seq, prompt_len, block_length, beam_size, tokens_per
     """``threshold=None`` disables parallel decoding, which gives plain PBS."""
     spec = predictor.spec
     switch = threshold is not None
-    score = (lambda c: c.total / max(c.count, 1)) if spec.mean_score and switch else (lambda c: c.total)
     beam, steps = [Candidate(seq)], 0
 
     while (beam[0].seq == spec.mask_id).any():
@@ -232,7 +234,7 @@ def _beam_decode(predictor, seq, prompt_len, block_length, beam_size, tokens_per
                                            rank_in_sequence=not switch and not spec.shift_logits)
 
         any_parallel = any(c.parallel for c in candidates)
-        candidates = _dedup(sorted(candidates, key=score, reverse=True))
+        candidates = _dedup(sorted(candidates, key=lambda c: c.mean, reverse=True))
         width = beam_size
         if any_parallel:
             # Confident step: keep only the best path. Otherwise keep searching.

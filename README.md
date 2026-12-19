@@ -45,14 +45,41 @@ pip install -r requirements.txt
 
 Models are downloaded from the Hugging Face Hub on first use. To use local copies, set `LLADA_PATH` and `DREAM_PATH`. The checkpoints are not modified.
 
-## Quick start
+## Use SOAR on LLaDA
+
+To build on SOAR or compare with it, import one function from [`generate_llada.py`](generate_llada.py):
+
+```python
+import torch
+from transformers import AutoModel, AutoTokenizer
+from generate_llada import generate_soar
+
+name = "GSAI-ML/LLaDA-8B-Instruct"
+tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
+model = AutoModel.from_pretrained(name, trust_remote_code=True, torch_dtype=torch.bfloat16).cuda().eval()
+
+messages = [{"role": "user", "content": "What is 12 * 7 + 5?"}]
+text = tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
+input_ids = tokenizer(text, return_tensors="pt").input_ids.cuda()
+
+output = generate_soar(model, input_ids, gen_length=256, block_length=32, threshold=0.95, beam_size=2)
+print(tokenizer.decode(output[0, input_ids.shape[1]:], skip_special_tokens=True))
+```
+
+`output` is the prompt plus the generated tokens, like LLaDA's own `generate`. Pass `return_nfe=True` to also get the number of model evaluations. Or from the command line:
+
+```bash
+python generate_llada.py --prompt "What is 12 * 7 + 5?"
+```
+
+## All decoding methods, LLaDA and Dream
 
 ```python
 import torch
 from transformers import AutoModel, AutoTokenizer
 from soar import generate
 
-name = "Dream-org/Dream-v0-Base-7B"          # or "GSAI-ML/LLaDA-8B-Base"
+name = "Dream-org/Dream-v0-Base-7B"          # or a LLaDA model
 tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
 model = AutoModel.from_pretrained(name, trust_remote_code=True, torch_dtype=torch.bfloat16).cuda().eval()
 
@@ -101,6 +128,7 @@ Other variables: `BENCHMARKS`, `OUT_ROOT` (default `outputs`), `DRY_RUN=1` (prin
 ## Code structure
 
 ```
+generate_llada.py    SOAR inference function for LLaDA
 soar/decoding.py     all decoding methods, for both models
 eval.py              lm-evaluation-harness entry point
 scripts/             one script per experiment

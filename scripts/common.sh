@@ -47,7 +47,7 @@ task_args() {    # <model> <benchmark> -> task and number of few-shot examples
     llada_instruct/mbpp)  echo "--tasks mbpp --num_fewshot 0" ;;
     */mbpp)               echo "--tasks mbpp --num_fewshot 3" ;;
     llada_instruct/gsm8k) echo "--tasks gsm8k_cot_zeroshot --num_fewshot 0" ;;
-    llada/gsm8k)          echo "--tasks gsm8k --num_fewshot ${LLADA_GSM8K_FEWSHOT:-5}" ;;
+    llada/gsm8k)          echo "--tasks gsm8k --num_fewshot 4" ;;
     dream/gsm8k)          echo "--tasks gsm8k_cot --num_fewshot 4" ;;
     *) echo "Unknown benchmark '$2'" >&2; return 1 ;;
   esac
