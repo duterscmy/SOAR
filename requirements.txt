@@ -1,0 +1,7 @@
+# PyTorch is installed separately, see README.
+transformers==4.46.2
+accelerate==1.12.0
+lm-eval==0.4.8
+datasets<4          # the MBPP / HumanEval loaders used by lm-eval 0.4.8
+evaluate
+numpy<2

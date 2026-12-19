@@ -21,63 +21,95 @@ University of Surrey · Qualcomm AI Research · ELLIS Institute Tübingen · Max
 
 📧 **Contact**: The code can be contacted at [m.cao@surrey.ac.uk](mailto:m.cao@surrey.ac.uk)
 
+**SOAR** (Search Or AcceleRate) is a training-free decoding method for diffusion language models. At each step it looks at the model's confidence:
 
-## 📖 Overview
+- **Confident** (some masked positions exceed a threshold τ): commit those tokens **in parallel** and keep a single path.
+- **Uncertain** (none does): run **position beam search**, which keeps several choices of *which position to unmask next*.
 
-<div align="center">
-  <img src="figures/method.gif" alt="Illustration of SOAR" width="1000">
-</div>
+<p align="center"><img src="figures/method.gif" alt="Illustration of SOAR" width="100%"></p>
 
-SOAR is a confidence-switched position beam search decoding strategy for diffusion language models. The core idea is:
+## Main Results
 
-When there are high-confidence tokens in the sequence, SOAR selects parallel decoding for these tokens; otherwise, it employs position beam search to expand the search space.
+<p align="center"><img src="figures/table1.png" alt="Table 1: accuracy and speedup on LLaDA-8B-Base and Dream-7B-Base" width="85%"></p>
 
----
+Averaged over HumanEval, MBPP and GSM8K, SOAR is more accurate *and* faster than greedy decoding: 47.8 → **49.2** at **×1.62** speed on LLaDA-8B-Base (top), 60.1 → **62.4** at **×1.43** speed on Dream-7B-Base (bottom).
 
-## 🎯 Main Results
-
-<p align="center">
-  <img src="figures/decoding_strategy_impact.png" alt="Main Results" width="400">
-</p>
-
-SOAR achieves improved decoding quality without sacrificing decoding speed, averaging results across GSM8K, MBPP, and HumanEval.
-
----
-
-## 🔧 Installation
+## Installation
 
 ```bash
-git clone https://github.com/duterscmy/SOAR.git
-cd SOAR
-pip install transformers==4.46.2 torch==2.5.1 accelerate==1.12.0
+git clone https://github.com/duterscmy/SOAR.git && cd SOAR
+conda create -n soar python=3.10 -y && conda activate soar
+pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+pip install -r requirements.txt
 ```
 
-## 📊 Evaluation
+Models are downloaded from the Hugging Face Hub on first use. To use local copies, set `LLADA_PATH` and `DREAM_PATH`. The checkpoints are not modified.
 
-We evaluate SOAR using the [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) from EleutherAI.
+## Quick start
 
-### For LLaDA-8B-Base
+```python
+import torch
+from transformers import AutoModel, AutoTokenizer
+from soar import generate
+
+name = "Dream-org/Dream-v0-Base-7B"          # or "GSAI-ML/LLaDA-8B-Base"
+tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
+model = AutoModel.from_pretrained(name, trust_remote_code=True, torch_dtype=torch.bfloat16).cuda().eval()
+
+input_ids = tokenizer("Question: What is 12 * 7 + 5?\nAnswer:", return_tensors="pt").input_ids.cuda()
+result = generate(model, input_ids, method="soar", gen_length=128)
+
+print(tokenizer.decode(result.sequences[0, input_ids.shape[1]:], skip_special_tokens=True))
+print(result.steps, "steps")
+```
+
+`method` is one of:
+
+| `method` | In the paper |
+|---|---|
+| `greedy` | Greedy |
+| `adaptive_parallel` | Greedy (Adaptive Parallel) |
+| `pbs` | PBS (Single Token) |
+| `pbs_parallel` | PBS (Parallel), two tokens per step |
+| `soar` | **SOAR** |
+
+The main options are `threshold` (τ; default 0.95 for LLaDA, 0.90 for Dream) and `beam_size` (K; default 2).
+
+## Reproducing the paper
+
+One script per experiment. Each skips finished runs and ends by printing a table of accuracy, speedup and NFE.
+
+| Script | Reproduces |
+|---|---|
+| `scripts/1_main.sh` | Table 1, Figure 3 (`bash scripts/1_main.sh dream` for one model) |
+| `scripts/2_threshold.sh` | Figure 4 (b, c): confidence threshold |
+| `scripts/3_beam_size.sh` | Figure 5: beam size |
+| `scripts/4_unmask_metric.sh` | Table 2: margin and negative entropy |
+| `scripts/5_llada_instruct.sh` | LLaDA-8B-Instruct (not in the paper) |
+| `scripts/run_all.sh` | all of the above |
+
 ```bash
-cd eval_llada8b
-bash eval_soar_llada.sh
+LIMIT=5 LENGTHS=256 METHODS="greedy soar" bash scripts/1_main.sh   # quick check on 5 examples
+bash scripts/1_main.sh                                             # full Table 1
 ```
 
-### For LLaDA-8B-Instruct
-```bash
-cd eval_llada8b
-bash eval_soar_llada.instruct.sh
-```
+Other variables: `BENCHMARKS`, `OUT_ROOT` (default `outputs`), `DRY_RUN=1` (print the commands only) and `LAUNCHER` (e.g. `"accelerate launch --num_processes 4"`); see `scripts/common.sh`.
 
-### For Dream-7B-Base:
-```bash
-cd eval_dream7b
-bash eval_soar_dream.sh
-```
+- **SpeedUp** is measured decoding time relative to greedy, as in the paper (one A100 80GB). Compare runs on the same, otherwise idle GPU. **NFE** counts model evaluations and does not depend on hardware.
+- HumanEval and MBPP **execute model-generated code**; run them in a sandbox.
 
-## 📝 Citation
-If you use SOAR in your research, please cite:
+## Code structure
 
 ```
+soar/decoding.py     all decoding methods, for both models
+eval.py              lm-evaluation-harness entry point
+scripts/             one script per experiment
+tools/               result tables, HumanEval post-processing for Dream
+```
+
+## Citation
+
+```bibtex
 @misc{cao2026searchaccelerateconfidenceswitchedposition,
     title={Search or Accelerate: Confidence-Switched Position Beam Search for Diffusion Language Models}, 
     author={Mingyu Cao and Alvaro Correia and Christos Louizos and Shiwei Liu and Lu Yin},
@@ -89,6 +121,6 @@ If you use SOAR in your research, please cite:
 }
 ```
 
-
 ## Acknowledgments
-This implementation is based on the [LLaDA](https://github.com/ML-GSAI/LLaDA) and [Dream](https://github.com/DreamLM/Dream) repositories. We thank the teams for open-sourcing their models and code.
+
+Built on [LLaDA](https://github.com/ML-GSAI/LLaDA), [Dream](https://github.com/DreamLM/Dream) and [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness). We thank the teams for open-sourcing their models and code.
