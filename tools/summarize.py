@@ -3,9 +3,11 @@
 
 Reads <experiment>/<model>/<benchmark>_<length>/<run>/ as written by scripts/.
 
-* Acc: pass@1 for HumanEval and MBPP, exact match for GSM8K (x100).
+* Acc: pass@1 for HumanEval and MBPP, exact match for GSM8K,
+  math_verify for MATH500 (x100).
 * SpeedUp: decoding time of ``greedy`` / decoding time of the run, as in the
   paper. It is only meaningful when all runs use the same, otherwise idle GPU.
+* Steps: decoding steps per sample.
 * NFE: model evaluations per sample, a hardware-independent cost. A step with
   a beam of two sequences counts as two.
 * Avg.: mean over the benchmark/length settings.
@@ -20,7 +22,7 @@ import sys
 from pathlib import Path
 
 STATS = re.compile(r"\[soar\] steps=(\d+) nfe=(\d+) seconds=([\d.]+)")
-METRICS = ("pass@1,", "pass_at_1,", "exact_match,flexible-extract", "exact_match,")
+METRICS = ("pass@1,", "pass_at_1,", "exact_match,flexible-extract", "math_verify,", "exact_match,")
 
 
 def accuracy(run_dir):
@@ -44,6 +46,7 @@ def load(run_dir):
     if acc is None or not stats:
         return None
     return {"acc": acc, "n": len(stats),
+            "steps": statistics.fmean(int(s[0]) for s in stats),
             "nfe": statistics.fmean(int(s[1]) for s in stats),
             "seconds": statistics.fmean(float(s[2]) for s in stats)}
 
@@ -60,19 +63,20 @@ def table(model_dir):
         settings += [setting] if setting not in settings else []
         runs += [run] if run not in runs else []
 
-    order = ("humaneval", "mbpp", "gsm8k")
+    order = ("humaneval", "mbpp", "gsm8k", "math500")
     settings.sort(key=lambda s: (order.index(s.rsplit("_", 1)[0]), int(s.rsplit("_", 1)[1])))
     names = ["greedy", "adaptive_parallel", "pbs", "pbs_parallel", "soar"]
     runs.sort(key=lambda r: (names.index(r) if r in names else len(names), r))
 
     lines = ["| Method | | " + " | ".join(settings) + " | Avg. |", "|---|---|" + "---:|" * (len(settings) + 1)]
     for run in runs:
-        row = {"Acc": [], "SpeedUp": [], "NFE": []}
+        row = {"Acc": [], "SpeedUp": [], "Steps": [], "NFE": []}
         for setting in settings:
             cell, ref = cells.get((setting, run)), cells.get((setting, "greedy"))
             comparable = cell and ref and cell["n"] == ref["n"]
             row["Acc"].append(cell and cell["acc"])
             row["SpeedUp"].append(ref["seconds"] / cell["seconds"] if comparable else None)
+            row["Steps"].append(cell and cell["steps"])
             row["NFE"].append(cell and cell["nfe"])
         for label, values in row.items():
             if label == "SpeedUp" and run == "greedy":

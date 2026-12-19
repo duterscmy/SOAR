@@ -4,4 +4,5 @@ accelerate==1.12.0
 lm-eval==0.4.8
 datasets<4          # the MBPP / HumanEval loaders used by lm-eval 0.4.8
 evaluate
+math-verify[antlr4_13_2]   # MATH500 scoring
 numpy<2

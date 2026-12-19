@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LLaDA-8B-Instruct with block length 32 and zero-shot prompts (not in the paper).
+# LLaDA-8B-Instruct with block length 32 and zero-shot chat prompts (not in the paper).
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 for length in ${LENGTHS:-256 512}; do

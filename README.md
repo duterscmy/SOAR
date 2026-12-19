@@ -104,7 +104,7 @@ The main options are `threshold` (τ; default 0.95 for LLaDA, 0.90 for Dream) an
 
 ## Reproducing the paper
 
-One script per experiment. Each skips finished runs and ends by printing a table of accuracy, speedup and NFE.
+One script per experiment. Each skips finished runs and ends by printing a table of accuracy, speedup, steps and NFE.
 
 | Script | Reproduces |
 |---|---|
@@ -112,7 +112,8 @@ One script per experiment. Each skips finished runs and ends by printing a table
 | `scripts/2_threshold.sh` | Figure 4 (b, c): confidence threshold |
 | `scripts/3_beam_size.sh` | Figure 5: beam size |
 | `scripts/4_unmask_metric.sh` | Table 2: margin and negative entropy |
-| `scripts/5_llada_instruct.sh` | LLaDA-8B-Instruct (not in the paper) |
+| `scripts/5_llada_instruct.sh` | LLaDA-8B-Instruct with chat prompts, block length 32 (not in the paper) |
+| `scripts/6_block_diffusion.sh` | Block diffusion on LLaDA-8B-Instruct: 256 tokens, block length 32; GSM8K, MATH500, HumanEval (not in the paper; same setting as [TC-APD](https://github.com/duterscmy/TC-APD)) |
 | `scripts/run_all.sh` | all of the above |
 
 ```bash
@@ -132,6 +133,7 @@ generate_llada.py    SOAR inference function for LLaDA
 soar/decoding.py     all decoding methods, for both models
 eval.py              lm-evaluation-harness entry point
 scripts/             one script per experiment
+tasks/               MATH500 task definition
 tools/               result tables, HumanEval post-processing for Dream
 ```
 
