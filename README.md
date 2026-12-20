@@ -64,6 +64,9 @@ Models are downloaded from the Hugging Face Hub on first use. To use local copie
 
 ## Use SOAR on LLaDA
 
+> [!TIP]
+> Results can differ noticeably with the chat template, few-shot examples and hardware. If you use SOAR as a baseline, we recommend moving the core inference code into your own codebase and running it under your own setup. For LLaDA, this is `generate_soar` in [`generate_llada.py`](generate_llada.py), together with the [`soar/`](soar) folder it calls.
+
 To build on SOAR or compare with it, import one function from [`generate_llada.py`](generate_llada.py):
 
 ```python
