@@ -3,12 +3,6 @@
 [![arXiv](https://img.shields.io/badge/arXiv-2602.10953-b31b1b.svg)](https://arxiv.org/abs/2602.10953)
 [![Project Page](https://img.shields.io/badge/Project-Introduction-blue)](https://duterscmy.github.io/soar-introduction/)
 
-## 📅 Timeline
-
-- **2026.12.20**: We refactored the code with Claude to make the results easier to reproduce.
-- **2026.04.30**: SOAR was accepted to [ICML 2026](https://icml.cc/virtual/2026/poster/65806).
-- **2026.02.12**: We released the code.
-
 <p align="center">
   <img src="figures/uos.png" alt="University of Surrey" height="35px" style="margin: 30px;"/>&nbsp;&nbsp;&nbsp;
   <img src="figures/Qualcomm-Logo.png" alt="Qualcomm AI Research" height="35px" style="margin: 30px;"/>&nbsp;&nbsp;&nbsp;
@@ -29,6 +23,12 @@
 - **Uncertain** (none does): run **position beam search**, which keeps several choices of *which position to unmask next*.
 
 <p align="center"><img src="figures/method.gif" alt="Illustration of SOAR" width="100%"></p>
+
+## Timeline
+
+- **2026.12.20**: We refactored the code with Claude to make the results easier to reproduce.
+- **2026.04.30**: SOAR was accepted to [ICML 2026](https://icml.cc/virtual/2026/poster/65806).
+- **2026.02.12**: We released the code.
 
 ## Updated results: Instruct model, block diffusion
 
