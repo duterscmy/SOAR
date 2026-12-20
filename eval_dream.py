@@ -8,6 +8,7 @@ Options in ``--model_args``:
     pretrained      Hugging Face name or local directory of the model
     method          greedy | adaptive_parallel | pbs | pbs_parallel | soar
     gen_length      number of generated tokens
+    block_length    decode in blocks (default: one block)
     threshold       tau of soar and adaptive_parallel (default: 0.90)
     beam_size       K of soar, pbs and pbs_parallel (default: 2)
     metric          prob | margin | neg_entropy (default: prob)
@@ -36,8 +37,9 @@ def as_bool(value):
 
 @register_model("soar_dream")
 class Dream(LM):
-    def __init__(self, pretrained, method="soar", gen_length=256, threshold=0.90, beam_size=2,
-                 metric="prob", ignore_until=False, device=None, batch_size=1, max_batch_size=None):
+    def __init__(self, pretrained, method="soar", gen_length=256, block_length=None,
+                 threshold=0.90, beam_size=2, metric="prob", ignore_until=False,
+                 device=None, batch_size=1, max_batch_size=None):
         super().__init__()
         if int(batch_size) != 1:
             raise ValueError("Only --batch_size 1 is supported")
@@ -57,16 +59,18 @@ class Dream(LM):
 
         self.method = method
         self.gen_length = int(gen_length)
+        self.block_length = int(block_length) if block_length else None
         self.threshold = float(threshold)
         self.beam_size = int(beam_size)
         self.metric = metric
         self.ignore_until = as_bool(ignore_until)
         if self.rank == 0:
             print(f"[soar] model={pretrained} method={method} gen_length={gen_length} "
-                  f"threshold={threshold} beam_size={beam_size} metric={metric}")
+                  f"block_length={block_length} threshold={threshold} beam_size={beam_size} metric={metric}")
 
     def generate(self, prompt):
-        args = dict(gen_length=self.gen_length, metric=self.metric, return_stats=True)
+        args = dict(gen_length=self.gen_length, block_length=self.block_length, metric=self.metric,
+                    return_stats=True)
         if self.method == "greedy":
             return generate_greedy(self.model, prompt, **args)
         if self.method == "pbs":

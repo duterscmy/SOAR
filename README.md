@@ -113,7 +113,7 @@ output = generate_soar(model, prompt, gen_length=256, threshold=0.90, beam_size=
 print(tokenizer.decode(output[0, prompt.shape[1]:]).split(tokenizer.eos_token)[0])
 ```
 
-`threshold` is τ and `beam_size` is K in the paper; `beam_size=1` gives adaptive parallel decoding (APD). Add `return_stats=True` to also get the decoding steps and the number of model evaluations.
+`threshold` is τ and `beam_size` is K in the paper; `beam_size=1` gives adaptive parallel decoding (APD). `block_length` turns on block diffusion for either model; by default the whole output is one block. Add `return_stats=True` to also get the decoding steps and the number of model evaluations.
 
 ## Reproducing the paper
 

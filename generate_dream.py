@@ -49,19 +49,24 @@ def get_confidence(logits, metric="prob"):
 
 
 @torch.no_grad()
-def generate_greedy(model, prompt, gen_length=256, metric="prob", return_stats=False):
-    """Dream's standard decoding with gen_length steps: its noise schedule gives
-    the number of tokens per step, which is one except at the two ends."""
+def generate_greedy(model, prompt, gen_length=256, block_length=None, metric="prob", return_stats=False):
+    """Dream's standard decoding with as many steps as tokens: its noise schedule gives
+    the number of tokens per step, which is one except at the two ends of a block."""
+    prompt_len = prompt.shape[1]
+    block_length = block_length or gen_length
+    assert gen_length % block_length == 0
     x = F.pad(prompt, (0, gen_length), value=MASK_ID)
-    times = torch.linspace(1, 1e-3, gen_length + 1)
+    times = torch.linspace(1, 1e-3, block_length + 1)
 
     for step in range(gen_length):
-        positions = (x[0] == MASK_ID).nonzero().squeeze(1)
+        block, i = divmod(step, block_length)          # i: step within the block
+        block_end = prompt_len + (block + 1) * block_length
+        positions = (x[0, :block_end] == MASK_ID).nonzero().squeeze(1)
         logits = model(x).logits[0, positions - 1]
 
         n = len(positions)
-        if step < gen_length - 1:
-            n = int(torch.tensor(float(n)) * (1 - times[step + 1] / times[step]))
+        if i < block_length - 1:
+            n = int(torch.tensor(float(n)) * (1 - times[i + 1] / times[i]))
         if n == 0:
             continue
         conf, token = get_confidence(logits, metric)
@@ -76,10 +81,13 @@ def generate_greedy(model, prompt, gen_length=256, metric="prob", return_stats=F
 
 
 @torch.no_grad()
-def generate_pbs(model, prompt, gen_length=256, beam_size=2, tokens_per_step=1, metric="prob",
-                 return_stats=False):
+def generate_pbs(model, prompt, gen_length=256, block_length=None, beam_size=2, tokens_per_step=1,
+                 metric="prob", return_stats=False):
     """Position beam search: keep the ``beam_size`` best choices of which
     ``tokens_per_step`` positions to unmask next."""
+    prompt_len = prompt.shape[1]
+    block_length = block_length or gen_length
+    assert gen_length % block_length == 0
     x = F.pad(prompt, (0, gen_length), value=MASK_ID)
 
     beam = [(x, 0.0)]                         # (sequence, sum of the confidence of each step)
@@ -88,7 +96,10 @@ def generate_pbs(model, prompt, gen_length=256, beam_size=2, tokens_per_step=1, 
         steps += 1
         candidates = []
         for seq, score in beam:
-            positions = (seq[0] == MASK_ID).nonzero().squeeze(1)
+            # Masked positions of the first unfinished block.
+            masked = (seq[0] == MASK_ID).nonzero().squeeze(1)
+            block = (masked[0] - prompt_len) // block_length
+            positions = masked[masked < prompt_len + (block + 1) * block_length]
             conf, token = get_confidence(model(seq).logits[0, positions - 1], metric)
             nfe += 1
 
@@ -118,8 +129,8 @@ def generate_pbs(model, prompt, gen_length=256, beam_size=2, tokens_per_step=1, 
 
 
 @torch.no_grad()
-def generate_soar(model, prompt, gen_length=256, threshold=0.90, beam_size=2, metric="prob",
-                  return_stats=False):
+def generate_soar(model, prompt, gen_length=256, block_length=None, threshold=0.90, beam_size=2,
+                  metric="prob", return_stats=False):
     """SOAR (Algorithm 1). At every step, for every sequence in the beam:
 
     * some masked positions have confidence > threshold: unmask all of them in parallel;
@@ -128,10 +139,15 @@ def generate_soar(model, prompt, gen_length=256, threshold=0.90, beam_size=2, me
     Args:
         model: Dream loaded with ``AutoModel.from_pretrained(..., trust_remote_code=True)``.
         prompt: token ids of one prompt, shape (1, L).
+        block_length: decode in blocks, left to right; must divide ``gen_length``.
+            Default: one block (pure diffusion, as in the paper).
         threshold: tau in the paper. Table 2 uses 0.9 for ``margin`` and -0.1 for ``neg_entropy``.
         beam_size: K in the paper. 1 disables the search (APD).
         metric: see ``get_confidence``.
     """
+    prompt_len = prompt.shape[1]
+    block_length = block_length or gen_length
+    assert gen_length % block_length == 0
     x = F.pad(prompt, (0, gen_length), value=MASK_ID)
 
     # (sequence, sum of the average confidence of each step, number of steps, from parallel decoding?)
@@ -141,13 +157,16 @@ def generate_soar(model, prompt, gen_length=256, threshold=0.90, beam_size=2, me
         steps += 1
         candidates = []
         for seq, total, n, _ in beam:
-            positions = (seq[0] == MASK_ID).nonzero().squeeze(1)
-            logits = model(seq).logits[0, positions - 1]
+            logits = model(seq).logits[0]
             nfe += 1
-            if len(positions) == 0:           # already finished: keep it as it is
+            masked = (seq[0] == MASK_ID).nonzero().squeeze(1)
+            if len(masked) == 0:              # already finished: keep it as it is
                 candidates.append((seq, total, n, False))
                 continue
-            conf, token = get_confidence(logits, metric)
+            # Masked positions of the first unfinished block.
+            block = (masked[0] - prompt_len) // block_length
+            positions = masked[masked < prompt_len + (block + 1) * block_length]
+            conf, token = get_confidence(logits[positions - 1], metric)
 
             confident = conf > threshold
             if confident.any():
@@ -180,6 +199,7 @@ def main():
     parser.add_argument("--prompt", required=True)
     parser.add_argument("--model", default="Dream-org/Dream-v0-Base-7B", help="Hugging Face name or local directory")
     parser.add_argument("--gen-length", type=int, default=256)
+    parser.add_argument("--block-length", type=int, default=None, help="default: one block")
     parser.add_argument("--threshold", type=float, default=0.90)
     parser.add_argument("--beam-size", type=int, default=2)
     args = parser.parse_args()
@@ -191,7 +211,8 @@ def main():
     model = AutoModel.from_pretrained(args.model, trust_remote_code=True, torch_dtype=torch.float16).to(device).eval()
 
     prompt = tokenizer(tokenizer.bos_token + args.prompt, return_tensors="pt").input_ids.to(device)
-    x, steps, nfe = generate_soar(model, prompt, args.gen_length, args.threshold, args.beam_size, return_stats=True)
+    x, steps, nfe = generate_soar(model, prompt, args.gen_length, args.block_length, args.threshold,
+                                  args.beam_size, return_stats=True)
     print(tokenizer.decode(x[0, prompt.shape[1]:]).split(tokenizer.eos_token)[0])
     print(f"\n[{args.gen_length} tokens, {steps} steps, {nfe} model evaluations]")
 
