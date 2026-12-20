@@ -17,10 +17,6 @@
 **[Shiwei Liu](https://shiweiliuiiiiiii.github.io/)** · 
 **[Lu Yin](https://luuyin.com/)**
 
-University of Surrey · Qualcomm AI Research · ELLIS Institute Tübingen · Max Planck Institute for Intelligent Systems · Tübingen AI Center
-
-📧 **Contact**: The code can be contacted at [m.cao@surrey.ac.uk](mailto:m.cao@surrey.ac.uk)
-
 **SOAR** (Search Or AcceleRate) is a training-free decoding method for diffusion language models. At each step it looks at the model's confidence:
 
 - **Confident** (some masked positions exceed a threshold τ): commit those tokens **in parallel** and keep a single path.
