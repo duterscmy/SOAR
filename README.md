@@ -161,14 +161,16 @@ tools/               result tables, comparison with results/, code extraction fo
 ## Citation
 
 ```bibtex
-@misc{cao2026searchaccelerateconfidenceswitchedposition,
-    title={Search or Accelerate: Confidence-Switched Position Beam Search for Diffusion Language Models}, 
-    author={Mingyu Cao and Alvaro Correia and Christos Louizos and Shiwei Liu and Lu Yin},
+@inproceedings{cao2026soar,
+    title={Search or Accelerate: Confidence-Switched Position Beam Search for Diffusion Language Models},
+    author={Cao, Mingyu and Correia, Alvaro and Louizos, Christos and Liu, Shiwei and Yin, Lu},
+    booktitle={Proceedings of the 43rd International Conference on Machine Learning},
+    pages={11141--11157},
     year={2026},
-    eprint={2602.10953},
-    archivePrefix={arXiv},
-    primaryClass={cs.CL},
-    url={https://arxiv.org/abs/2602.10953}, 
+    volume={306},
+    series={Proceedings of Machine Learning Research},
+    publisher={PMLR},
+    url={https://proceedings.mlr.press/v306/cao26d.html},
 }
 ```
 
