@@ -4,9 +4,10 @@
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 for metric in margin neg_entropy; do
+  if [[ "${metric}" == margin ]]; then tau=0.9; else tau=-0.1; fi
   for length in ${LENGTHS:-256 512}; do
     for method in greedy soar; do
-      run_eval "unmask_metric/${metric}" dream humaneval "${length}" "${method}" "method=${method},metric=${metric}"
+      run_eval "unmask_metric/${metric}" dream humaneval "${length}" "${method}" "method=${method},metric=${metric},threshold=${tau}"
     done
   done
 done

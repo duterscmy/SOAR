@@ -66,12 +66,17 @@ bash scripts/0_check.sh
 
 ## Use SOAR in your codebase
 
-Copy [`generate_llada.py`](generate_llada.py) and the [`soar/`](soar) folder into your project. They only need PyTorch and the model.
+Each model has one self-contained file that only needs PyTorch. Copy the one you need:
+
+| | File | Functions |
+|---|---|---|
+| LLaDA | [`generate_llada.py`](generate_llada.py) | `generate_soar`, `generate_pbs`, `generate_greedy` |
+| Dream | [`generate_dream.py`](generate_dream.py) | `generate_soar`, `generate_pbs`, `generate_greedy` |
 
 > [!TIP]
-> Results can differ noticeably with the chat template, few-shot examples and hardware. If you use SOAR as a baseline, we recommend moving this inference code into your own codebase and running it under your own setup.
+> Results can differ noticeably with the chat template, few-shot examples and hardware. If you use SOAR as a baseline, we recommend moving the `generate_soar` function into your own codebase and running it under your own setup.
 
-**LLaDA**: call `generate_soar` in place of LLaDA's own `generate`. It also returns the prompt plus the generated tokens.
+**LLaDA**
 
 ```python
 import torch
@@ -84,32 +89,31 @@ model = AutoModel.from_pretrained(name, trust_remote_code=True, torch_dtype=torc
 
 messages = [{"role": "user", "content": "What is 12 * 7 + 5?"}]
 text = tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
-input_ids = tokenizer(text, return_tensors="pt").input_ids.cuda()
+prompt = tokenizer(text, return_tensors="pt").input_ids.cuda()
 
-output = generate_soar(model, input_ids, gen_length=256, block_length=32, threshold=0.95, beam_size=2)
-print(tokenizer.decode(output[0, input_ids.shape[1]:], skip_special_tokens=True))
+output = generate_soar(model, prompt, gen_length=256, block_length=32, threshold=0.95, beam_size=2)
+print(tokenizer.decode(output[0, prompt.shape[1]:], skip_special_tokens=True))
 ```
 
-To try it from the command line: `python generate_llada.py --prompt "What is 12 * 7 + 5?"`
-
-**Dream and other decoding methods**: load the model in the same way (e.g. `Dream-org/Dream-v0-Base-7B`) and call `generate`:
+**Dream**
 
 ```python
-from soar import generate
+import torch
+from transformers import AutoModel, AutoTokenizer
+from generate_dream import generate_soar
 
-result = generate(model, input_ids, method="soar", gen_length=256)
-result.sequences, result.steps, result.nfe     # tokens, decoding steps, model evaluations
+name = "Dream-org/Dream-v0-Base-7B"
+tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
+model = AutoModel.from_pretrained(name, trust_remote_code=True, torch_dtype=torch.float16).cuda().eval()
+
+text = tokenizer.bos_token + "Question: What is 12 * 7 + 5?\nAnswer:"
+prompt = tokenizer(text, return_tensors="pt").input_ids.cuda()
+
+output = generate_soar(model, prompt, gen_length=256, threshold=0.90, beam_size=2)
+print(tokenizer.decode(output[0, prompt.shape[1]:]).split(tokenizer.eos_token)[0])
 ```
 
-| `method` | In the paper |
-|---|---|
-| `greedy` | Greedy |
-| `adaptive_parallel` | Greedy (Adaptive Parallel) |
-| `pbs` | PBS (Single Token) |
-| `pbs_parallel` | PBS (Parallel), two tokens per step |
-| `soar` | **SOAR** |
-
-The main options are `threshold` (τ; default 0.95 for LLaDA, 0.90 for Dream) and `beam_size` (K; default 2).
+`threshold` is τ and `beam_size` is K in the paper; `beam_size=1` gives adaptive parallel decoding (APD). Add `return_stats=True` to also get the decoding steps and the number of model evaluations.
 
 ## Reproducing the paper
 
@@ -138,9 +142,10 @@ Other variables: `BENCHMARKS`, `OUT_ROOT` (default `outputs`), `DRY_RUN=1` (prin
 ## Code structure
 
 ```
-generate_llada.py    SOAR inference function for LLaDA
-soar/decoding.py     all decoding methods, for both models
-eval.py              lm-evaluation-harness entry point
+generate_llada.py    decoding for LLaDA: greedy, PBS, SOAR
+generate_dream.py    decoding for Dream: greedy, PBS, SOAR
+eval_llada.py        lm-evaluation-harness entry point for LLaDA
+eval_dream.py        lm-evaluation-harness entry point for Dream
 scripts/             one script per experiment
 results/             our outputs for the updated results, one line per question
 tasks/               MATH500 task definition

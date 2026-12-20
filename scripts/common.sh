@@ -32,11 +32,11 @@ export HF_DATASETS_TRUST_REMOTE_CODE=true
 export TOKENIZERS_PARALLELISM=false
 FAILED=0
 
-model_args() {   # <model> -> lm-eval --model and the pretrained path
+model_args() {   # <model> -> evaluation script, lm-eval --model, pretrained path
   case "$1" in
-    llada)          echo "soar_llada pretrained=${LLADA_PATH}" ;;
-    llada_block)    echo "soar_llada pretrained=${LLADA_INSTRUCT_PATH},chat=false,block_length=${BLOCK_LENGTH:-32}" ;;
-    dream)          echo "soar_dream pretrained=${DREAM_PATH}" ;;
+    llada)          echo "eval_llada.py soar_llada pretrained=${LLADA_PATH}" ;;
+    llada_block)    echo "eval_llada.py soar_llada pretrained=${LLADA_INSTRUCT_PATH},chat=false,block_length=${BLOCK_LENGTH:-32}" ;;
+    dream)          echo "eval_dream.py soar_dream pretrained=${DREAM_PATH}" ;;
     *) echo "Unknown model '$1'" >&2; return 1 ;;
   esac
 }
@@ -58,8 +58,8 @@ task_args() {    # <model> <benchmark> -> task and number of few-shot examples
 run_eval() {
   local experiment="$1" model="$2" bench="$3" length="$4" run="$5" decoding="$6"
   local run_dir="${OUT_ROOT}/${experiment}/${model}/${bench}_${length}/${run}"
-  local model_name pretrained tasks
-  read -r model_name pretrained <<< "$(model_args "${model}")"
+  local script model_name pretrained tasks
+  read -r script model_name pretrained <<< "$(model_args "${model}")"
   tasks="$(task_args "${model}" "${bench}")"
   local args="${pretrained},gen_length=${length},${decoding}"
   # Scored after extracting the function, see tools/rescore_code.py.
@@ -68,7 +68,7 @@ run_eval() {
   if [[ "${model}/${bench}" == llada_block/mbpp ]]; then rescore=1; fi
 
   # shellcheck disable=SC2206  # LAUNCHER and tasks are split on purpose
-  local cmd=(${LAUNCHER} eval.py --model "${model_name}" ${tasks} --model_args "${args}"
+  local cmd=(${LAUNCHER} "${script}" --model "${model_name}" ${tasks} --model_args "${args}"
              --batch_size 1 --log_samples --confirm_run_unsafe_code --output_path "${run_dir}")
   [[ -n "${LIMIT:-}" ]] && cmd+=(--limit "${LIMIT}")
 
