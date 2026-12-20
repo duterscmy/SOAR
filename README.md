@@ -28,9 +28,9 @@ University of Surrey · Qualcomm AI Research · ELLIS Institute Tübingen · Max
 
 <p align="center"><img src="figures/method.gif" alt="Illustration of SOAR" width="100%"></p>
 
-## Updated results: block diffusion, zero-shot
+## Updated results: Instruct model, block diffusion
 
-After publication, we found block diffusion to be the more lasting configuration, with no few-shot examples needed. LLaDA-8B-Instruct, length 256, block 32, τ = 0.95:
+After publication, we found block diffusion to be the more lasting configuration, with no few-shot examples needed. These results use the **Instruct model** with **block diffusion** (LLaDA-8B-Instruct, zero-shot, length 256, block 32, τ = 0.95):
 
 | Method | | GSM8K | MATH500 | HumanEval | MBPP | Avg. |
 |---|---|---:|---:|---:|---:|---:|
@@ -43,7 +43,9 @@ After publication, we found block diffusion to be the more lasting configuration
 
 MBPP is scored after extracting the function from the answer. Reproduce with `bash scripts/6_block_diffusion.sh`.
 
-## Results in the paper
+## Results in the paper: Base models, pure diffusion
+
+The paper uses **Base models** with **pure diffusion** (the whole output is decoded as one block):
 
 <p align="center"><img src="figures/table1.png" alt="Table 1: accuracy and speedup on LLaDA-8B-Base and Dream-7B-Base" width="85%"></p>
 
