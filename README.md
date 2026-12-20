@@ -41,7 +41,7 @@ After publication, we found block diffusion to be the more lasting configuration
 | **SOAR** | Acc. | **74.5** | **34.8** | 39.6 | 39.8 | **47.2** |
 | | SpeedUp | ×2.76 | ×2.06 | ×2.04 | ×3.02 | ×2.47 |
 
-MBPP is scored after extracting the function from the answer. Reproduce with `bash scripts/6_block_diffusion.sh`.
+MBPP is scored after extracting the function from the answer. Reproduce with `bash scripts/5_block_diffusion.sh`.
 
 ## Results in the paper: Base models, pure diffusion
 
@@ -129,8 +129,7 @@ One script per experiment. Each skips finished runs and ends by printing a table
 | `scripts/2_threshold.sh` | Figure 4 (b, c): confidence threshold |
 | `scripts/3_beam_size.sh` | Figure 5: beam size |
 | `scripts/4_unmask_metric.sh` | Table 2: margin and negative entropy |
-| `scripts/5_llada_instruct.sh` | LLaDA-8B-Instruct with chat prompts, block length 32 (not in the paper) |
-| `scripts/6_block_diffusion.sh` | **Updated results** above: block diffusion on LLaDA-8B-Instruct |
+| `scripts/5_block_diffusion.sh` | **Updated results** above: block diffusion on LLaDA-8B-Instruct |
 | `scripts/run_all.sh` | all of the above |
 
 ```bash

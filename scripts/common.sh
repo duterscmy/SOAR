@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared settings and helpers for scripts/[1-6]_*.sh. Source, don't run.
+# Shared settings and helpers for scripts/[1-5]_*.sh. Source, don't run.
 #
 # All optional:
 #   LLADA_PATH, DREAM_PATH, LLADA_INSTRUCT_PATH
@@ -35,7 +35,6 @@ FAILED=0
 model_args() {   # <model> -> lm-eval --model and the pretrained path
   case "$1" in
     llada)          echo "soar_llada pretrained=${LLADA_PATH}" ;;
-    llada_instruct) echo "soar_llada pretrained=${LLADA_INSTRUCT_PATH},chat=true,block_length=32" ;;
     llada_block)    echo "soar_llada pretrained=${LLADA_INSTRUCT_PATH},chat=false,block_length=${BLOCK_LENGTH:-32}" ;;
     dream)          echo "soar_dream pretrained=${DREAM_PATH}" ;;
     *) echo "Unknown model '$1'" >&2; return 1 ;;
@@ -45,9 +44,9 @@ model_args() {   # <model> -> lm-eval --model and the pretrained path
 task_args() {    # <model> <benchmark> -> task and number of few-shot examples
   case "$1/$2" in
     */humaneval)          echo "--tasks humaneval --num_fewshot 0" ;;
-    llada_instruct/mbpp|llada_block/mbpp) echo "--tasks mbpp --num_fewshot 0" ;;
+    llada_block/mbpp)     echo "--tasks mbpp --num_fewshot 0" ;;
     */mbpp)               echo "--tasks mbpp --num_fewshot 3" ;;
-    llada_instruct/gsm8k|llada_block/gsm8k) echo "--tasks gsm8k_cot_zeroshot --num_fewshot 0" ;;
+    llada_block/gsm8k)    echo "--tasks gsm8k_cot_zeroshot --num_fewshot 0" ;;
     llada_block/math500)  echo "--tasks minerva_math500 --num_fewshot 0 --include_path tasks" ;;
     llada/gsm8k)          echo "--tasks gsm8k --num_fewshot 4" ;;
     dream/gsm8k)          echo "--tasks gsm8k_cot --num_fewshot 4" ;;

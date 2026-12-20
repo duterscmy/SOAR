@@ -6,8 +6,8 @@
 # TC-APD's "NFE" counts forward passes: compare it with the Steps row here, and
 # its speedup with 256 / Steps.
 #
-#   bash scripts/6_block_diffusion.sh
-#   THRESHOLD=0.90 bash scripts/6_block_diffusion.sh    # another tau
+#   bash scripts/5_block_diffusion.sh
+#   THRESHOLD=0.90 bash scripts/5_block_diffusion.sh    # another tau
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 THRESHOLD="${THRESHOLD:-0.95}"
