@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared settings and helpers for scripts/[1-5]_*.sh. Source, don't run.
+# Shared settings and helpers for scripts/[0-5]_*.sh. Source, don't run.
 #
 # All optional:
 #   LLADA_PATH, DREAM_PATH, LLADA_INSTRUCT_PATH

@@ -37,7 +37,7 @@ After publication, we found block diffusion to be the more lasting configuration
 | **SOAR** | Acc. | **74.5** | **34.8** | 39.6 | 39.8 | **47.2** |
 | | SpeedUp | ×2.76 | ×2.06 | ×2.04 | ×3.02 | ×2.47 |
 
-MBPP is scored after extracting the function from the answer. Reproduce with `bash scripts/5_block_diffusion.sh`.
+MBPP is scored after extracting the function from the answer. Reproduce with `bash scripts/5_block_diffusion.sh`. Our answer, steps and NFE for every question are in [`results/`](results).
 
 ## Results in the paper: Base models, pure diffusion
 
@@ -58,12 +58,20 @@ pip install -r requirements.txt
 
 Models are downloaded from the Hugging Face Hub on first use. To use local copies, set `LLADA_PATH` and `DREAM_PATH`. The checkpoints are not modified.
 
-## Use SOAR on LLaDA
+Then check your setup on 5 GSM8K questions. This prints your answers, steps and NFE next to ours; small differences are normal on other hardware:
+
+```bash
+bash scripts/0_check.sh
+```
+
+## Use SOAR in your codebase
+
+Copy [`generate_llada.py`](generate_llada.py) and the [`soar/`](soar) folder into your project. They only need PyTorch and the model.
 
 > [!TIP]
-> Results can differ noticeably with the chat template, few-shot examples and hardware. If you use SOAR as a baseline, we recommend moving the core inference code into your own codebase and running it under your own setup. For LLaDA, this is `generate_soar` in [`generate_llada.py`](generate_llada.py), together with the [`soar/`](soar) folder it calls.
+> Results can differ noticeably with the chat template, few-shot examples and hardware. If you use SOAR as a baseline, we recommend moving this inference code into your own codebase and running it under your own setup.
 
-To build on SOAR or compare with it, import one function from [`generate_llada.py`](generate_llada.py):
+**LLaDA**: call `generate_soar` in place of LLaDA's own `generate`. It also returns the prompt plus the generated tokens.
 
 ```python
 import torch
@@ -82,31 +90,16 @@ output = generate_soar(model, input_ids, gen_length=256, block_length=32, thresh
 print(tokenizer.decode(output[0, input_ids.shape[1]:], skip_special_tokens=True))
 ```
 
-`output` is the prompt plus the generated tokens, like LLaDA's own `generate`. Pass `return_nfe=True` to also get the number of model evaluations. Or from the command line:
+To try it from the command line: `python generate_llada.py --prompt "What is 12 * 7 + 5?"`
 
-```bash
-python generate_llada.py --prompt "What is 12 * 7 + 5?"
-```
-
-## All decoding methods, LLaDA and Dream
+**Dream and other decoding methods**: load the model in the same way (e.g. `Dream-org/Dream-v0-Base-7B`) and call `generate`:
 
 ```python
-import torch
-from transformers import AutoModel, AutoTokenizer
 from soar import generate
 
-name = "Dream-org/Dream-v0-Base-7B"          # or a LLaDA model
-tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
-model = AutoModel.from_pretrained(name, trust_remote_code=True, torch_dtype=torch.bfloat16).cuda().eval()
-
-input_ids = tokenizer("Question: What is 12 * 7 + 5?\nAnswer:", return_tensors="pt").input_ids.cuda()
-result = generate(model, input_ids, method="soar", gen_length=128)
-
-print(tokenizer.decode(result.sequences[0, input_ids.shape[1]:], skip_special_tokens=True))
-print(result.steps, "steps")
+result = generate(model, input_ids, method="soar", gen_length=256)
+result.sequences, result.steps, result.nfe     # tokens, decoding steps, model evaluations
 ```
-
-`method` is one of:
 
 | `method` | In the paper |
 |---|---|
@@ -124,12 +117,13 @@ One script per experiment. Each skips finished runs and ends by printing a table
 
 | Script | Reproduces |
 |---|---|
+| `scripts/0_check.sh` | Quick check of your setup, not an experiment |
 | `scripts/1_main.sh` | Table 1, Figure 3 (`bash scripts/1_main.sh dream` for one model) |
 | `scripts/2_threshold.sh` | Figure 4 (b, c): confidence threshold |
 | `scripts/3_beam_size.sh` | Figure 5: beam size |
 | `scripts/4_unmask_metric.sh` | Table 2: margin and negative entropy |
 | `scripts/5_block_diffusion.sh` | **Updated results** above: block diffusion on LLaDA-8B-Instruct |
-| `scripts/run_all.sh` | all of the above |
+| `scripts/run_all.sh` | scripts 1 to 5 |
 
 ```bash
 LIMIT=5 LENGTHS=256 METHODS="greedy soar" bash scripts/1_main.sh   # quick check on 5 examples
@@ -148,8 +142,9 @@ generate_llada.py    SOAR inference function for LLaDA
 soar/decoding.py     all decoding methods, for both models
 eval.py              lm-evaluation-harness entry point
 scripts/             one script per experiment
+results/             our outputs for the updated results, one line per question
 tasks/               MATH500 task definition
-tools/               result tables, code extraction for HumanEval (Dream) and MBPP (zero-shot)
+tools/               result tables, comparison with results/, code extraction for HumanEval and MBPP
 ```
 
 ## Citation
@@ -169,3 +164,7 @@ tools/               result tables, code extraction for HumanEval (Dream) and MB
 ## Acknowledgments
 
 Built on [LLaDA](https://github.com/ML-GSAI/LLaDA), [Dream](https://github.com/DreamLM/Dream) and [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness). We thank the teams for open-sourcing their models and code.
+
+## License
+
+[MIT](LICENSE). `tools/sanitize.py` is adapted from Dream and keeps its Apache 2.0 license.
