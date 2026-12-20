@@ -30,7 +30,7 @@ University of Surrey · Qualcomm AI Research · ELLIS Institute Tübingen · Max
 
 ## Updated results: block diffusion, zero-shot
 
-Since the paper was published, we have found block diffusion to be the more lasting configuration, and it needs no few-shot examples. We have therefore updated our results for this setting: LLaDA-8B-Instruct, 256 tokens in blocks of 32, zero-shot, τ = 0.95, K = 2.
+After publication, we found block diffusion to be the more lasting configuration, with no few-shot examples needed. LLaDA-8B-Instruct, length 256, block 32, τ = 0.95:
 
 | Method | | GSM8K | MATH500 | HumanEval | MBPP | Avg. |
 |---|---|---:|---:|---:|---:|---:|
@@ -41,12 +41,7 @@ Since the paper was published, we have found block diffusion to be the more last
 | **SOAR** | Acc. | **74.5** | **34.8** | 39.6 | 39.8 | **47.2** |
 | | SpeedUp | ×2.76 | ×2.06 | ×2.04 | ×3.02 | ×2.47 |
 
-SOAR is the most accurate on average, at the same speed as APD. The gain comes from GSM8K and MATH500; HumanEval is a tie, and on MBPP SOAR is slightly behind.
-
-- Accuracy is pass@1 for HumanEval and MBPP, `math_verify` for MATH500, and the last number in the answer for GSM8K. SpeedUp is measured decoding time relative to standard decoding, on one GH200 GPU.
-- Without few-shot examples the model often wraps MBPP answers in Markdown, so MBPP is scored after extracting the function (`tools/rescore_code.py`), in the same way for every method. The raw lm-eval scores are 6.6, 6.6 and 7.2.
-
-Reproduce with `bash scripts/6_block_diffusion.sh`.
+MBPP is scored after extracting the function from the answer. Reproduce with `bash scripts/6_block_diffusion.sh`.
 
 ## Results in the paper
 
